@@ -5,6 +5,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <link rel="stylesheet" href="{% static 'portal/site.css' %}">
+  {% block styles %}{% endblock %}
   <title>{% block title %}School Management | EPM{% endblock %}</title>
   {% block scripts %}{% endblock %}
 </head>
@@ -17,12 +18,13 @@
       </a>
       <nav class="admin-nav-links" aria-label="Administration">
         <a href="{% url 'admin_portal' %}">Students</a>
+        <a href="{% url 'admin_analysis' %}"{% if request.resolver_match.url_name == 'admin_analysis' %} aria-current="page"{% endif %}>AI Analysis</a>
         <a href="{% url 'admin:index' %}">Other school records</a>
         <a href="{% url 'logout' %}">Sign out</a>
       </nav>
     </div>
   </header>
-  <main class="dashboard admin-workspace">
+  <main class="dashboard admin-workspace{% block workspace_class %}{% endblock %}">
     {% for message in messages %}<div class="admin-message" role="status">{{ message }}</div>{% endfor %}
     {% block content %}{% endblock %}
   </main>

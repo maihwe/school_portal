@@ -1,6 +1,6 @@
 import io
 import tempfile
-from datetime import timedelta
+from datetime import date, timedelta
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -132,16 +132,23 @@ class StudentManagementTests(TestCase):
         self.client.force_login(self.admin)
         self.data = {
             'first_name': 'David', 'middle_name': 'John', 'last_name': 'Okoh',
-            'date_of_birth': '2012-04-18', 'student_id': 'EPM/2026/0050',
+            'date_of_birth': '2012-04-18',
             'current_class': 'JSS 2', 'email': 'david@example.com',
             'result_pin': '123456789012', 'login_password': 'School-login-test!',
         }
 
     def test_add_creates_one_profile_and_a_working_student_login(self):
-        response = self.client.post(reverse('admin_student_add'), self.data)
-        student = StudentProfile.objects.get(student_id=self.data['student_id'])
-        self.assertRedirects(response, reverse('admin_student_edit', args=[student.pk]))
+        add_url = reverse('admin_student_add')
+        self.assertNotContains(self.client.get(add_url), 'name="student_id"')
+        with patch('portal.models.timezone.localdate', return_value=date(2026, 12, 31)):
+            response = self.client.post(add_url, self.data)
+        student = StudentProfile.objects.get(user__email=self.data['email'])
+        edit_url = reverse('admin_student_edit', args=[student.pk])
+        self.assertRedirects(response, edit_url)
+        self.assertContains(self.client.get(edit_url), f'Admission number {student.student_id}')
         self.assertEqual(StudentProfile.objects.filter(user=student.user).count(), 1)
+        admission_number = f'JSS2/{student.user_id:04d}/2026'
+        self.assertEqual(student.student_id, admission_number)
         self.assertEqual(student.user.first_name, 'David')
         self.assertEqual(student.middle_name, 'John')
         self.assertEqual(student.current_class, 'JSS 2')
@@ -150,14 +157,49 @@ class StudentManagementTests(TestCase):
         self.assertFalse(student.user.is_staff)
         self.assertFalse(student.user.is_superuser)
         self.assertTrue(student.user.check_password(self.data['login_password']))
+        with patch('portal.models.timezone.localdate', return_value=date(2027, 1, 1)):
+            response = self.client.post(edit_url, {**self.data, 'current_class': 'JSS 3', 'login_password': ''})
+        self.assertRedirects(response, edit_url)
+        student.refresh_from_db()
+        self.assertEqual(student.current_class, 'JSS 3')
+        self.assertEqual(student.student_id, admission_number)
         self.client.logout()
         login = self.client.post(reverse('login'), {
-            'username': student.student_id, 'password': self.data['login_password'],
+            'username': student.student_id.lower(), 'password': self.data['login_password'],
         })
         self.assertRedirects(login, reverse('student_dashboard'))
 
+    def test_new_students_get_distinct_numbers_even_with_a_posted_id(self):
+        add_url = reverse('admin_student_add')
+        for email in ('first@example.com', 'second@example.com'):
+            response = self.client.post(add_url, {**self.data, 'email': email, 'student_id': self.student.student_id})
+            self.assertEqual(response.status_code, 302)
+        first = StudentProfile.objects.get(user__email='first@example.com')
+        second = StudentProfile.objects.get(user__email='second@example.com')
+        self.assertEqual(len({first.student_id, second.student_id, self.student.student_id}), 3)
+
+    def test_number_generator_skips_existing_admission_numbers_and_usernames(self):
+        users = get_user_model().objects
+        new_user_id = 1000
+        StudentProfile.objects.filter(pk=self.student.pk).update(student_id='jss1/1000/2026')
+        users.create_user(username='jss1/1001/2026', is_staff=True)
+        with patch('portal.models.timezone.localdate', return_value=date(2026, 12, 7)):
+            new_user = users.create_user(pk=new_user_id, username='new.student')
+        self.assertEqual(new_user.studentprofile.student_id, 'JSS1/1002/2026')
+
+    def test_django_admin_adds_a_profile_with_an_assigned_number(self):
+        user_model = get_user_model()
+        user = user_model.objects.bulk_create([user_model(username='profileless.student')])[0]
+        with patch('portal.models.timezone.localdate', return_value=date(2027, 1, 1)):
+            response = self.client.post(reverse('admin:portal_studentprofile_add'), {
+                'user': user.pk, 'current_class': 'SS 3', 'student_id': self.student.student_id, '_save': 'Save',
+            })
+        self.assertRedirects(response, reverse('admin:portal_studentprofile_changelist'))
+        self.assertEqual(StudentProfile.objects.get(user=user).student_id, f'SS3/{user.pk:04d}/2027')
+
     def test_edit_keeps_account_and_password_when_new_password_is_blank(self):
-        self.data['student_id'] = self.student.student_id
+        admission_number = self.student.student_id
+        self.data['student_id'] = 'IGNORED-EDIT'
         self.data['login_password'] = ''
         user_count = get_user_model().objects.count()
         response = self.client.post(reverse('admin_student_edit', args=[self.student.pk]), self.data)
@@ -166,12 +208,12 @@ class StudentManagementTests(TestCase):
         self.student_user.refresh_from_db()
         self.assertEqual(get_user_model().objects.count(), user_count)
         self.assertEqual(self.student.user_id, self.student_user.pk)
+        self.assertEqual(self.student.student_id, admission_number)
         self.assertEqual(self.student_user.username, 'existing.student')
         self.assertEqual(self.student_user.first_name, 'David')
         self.assertTrue(self.student_user.check_password('Existing-test-password!'))
 
     def test_admin_can_reset_student_password(self):
-        self.data['student_id'] = self.student.student_id
         response = self.client.post(reverse('admin_student_edit', args=[self.student.pk]), self.data)
         self.assertEqual(response.status_code, 302)
         self.student_user.refresh_from_db()
@@ -181,8 +223,6 @@ class StudentManagementTests(TestCase):
     def test_validation_preserves_details_without_creating_accounts(self):
         count = get_user_model().objects.count()
         for changes, error_field in [
-            ({'student_id': 'epm/2026/0042'}, 'student_id'),
-            ({'student_id': self.admin.username}, 'student_id'),
             ({'result_pin': '1234'}, 'result_pin'),
             ({'login_password': '123'}, 'login_password'),
             ({'login_password': ''}, 'login_password'),
@@ -202,18 +242,19 @@ class StudentManagementTests(TestCase):
         self.data.update(middle_name='', date_of_birth='', email='', result_pin='')
         response = self.client.post(reverse('admin_student_add'), self.data)
         self.assertEqual(response.status_code, 302)
-        student = StudentProfile.objects.get(student_id=self.data['student_id'])
+        student = StudentProfile.objects.get(user__first_name='David', user__last_name='Okoh')
         self.assertIsNone(student.date_of_birth)
         self.assertEqual(student.result_pin, '')
 
     def test_account_and_profile_changes_roll_back_on_database_failure(self):
         user_count = get_user_model().objects.count()
+        student_count = StudentProfile.objects.count()
         with patch('portal.forms.StudentProfile.save', side_effect=IntegrityError('Synthetic conflict')):
             response = self.client.post(reverse('admin_student_add'), self.data)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(get_user_model().objects.count(), user_count)
-        self.assertFalse(StudentProfile.objects.filter(student_id=self.data['student_id']).exists())
-        self.assertIn('student_id', response.context['form'].errors)
+        self.assertEqual(StudentProfile.objects.count(), student_count)
+        self.assertTrue(response.context['form'].non_field_errors())
 
     def test_student_and_staff_cannot_add_or_edit_student_records(self):
         staff = get_user_model().objects.create_user(username='record.staff', is_staff=True)
@@ -262,7 +303,7 @@ class StudentManagementTests(TestCase):
         with tempfile.TemporaryDirectory() as media_root, override_settings(MEDIA_ROOT=media_root):
             response = self.client.post(reverse('admin_student_add'), {**self.data, 'passport_photo': upload})
             self.assertEqual(response.status_code, 302)
-            student = StudentProfile.objects.get(student_id=self.data['student_id'])
+            student = StudentProfile.objects.get(user__email=self.data['email'])
             photo_url = student.passport_photo.url
             response = self.client.get(photo_url)
             self.assertEqual(response.status_code, 200)

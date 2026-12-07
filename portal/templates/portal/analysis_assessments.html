@@ -1,0 +1,145 @@
+{% include 'portal/analysis_filters.html' with filter_label='Filter assessments' %}
+
+{% if assessments %}
+{% with marks=assessments.summary %}
+<dl class="analysis-kpis">
+  <div class="analysis-kpi">
+    <dt>Assessment records</dt><dd>{{ marks.records }}<small>{{ marks.students }} student{{ marks.students|pluralize }}</small></dd>
+  </div>
+  <div class="analysis-kpi">
+    <dt>Average CA</dt>
+    <dd>{% if marks.ca_average is None %}&mdash;{% else %}{{ marks.ca_average|floatformat:'-1' }}<span> / 30</span>{% endif %}<small>{{ marks.ca_count }} available</small></dd>
+  </div>
+  <div class="analysis-kpi">
+    <dt>Average exam</dt>
+    <dd>{% if marks.exam_average is None %}&mdash;{% else %}{{ marks.exam_average|floatformat:'-1' }}<span> / 70</span>{% endif %}<small>{{ marks.exam_count }} available</small></dd>
+  </div>
+  <div class="analysis-kpi">
+    <dt>Average total mark</dt>
+    <dd>{% if marks.average is None %}&mdash;{% else %}{{ marks.average|floatformat:'-1' }}<span> / 100</span>{% endif %}<small>{{ marks.complete }} with both marks</small></dd>
+  </div>
+</dl>
+{% endwith %}
+
+<div class="analysis-layout analysis-overview">
+  {% include 'portal/analysis_class_chart.html' %}
+  <section class="analysis-panel analysis-action-panel" aria-labelledby="assessment-actions">
+    <div class="analysis-panel-heading"><h2 id="assessment-actions">Assessment follow-up</h2></div>
+    {% include 'portal/analysis_actions.html' with actions=assessments.actions %}
+  </section>
+</div>
+
+<section class="analysis-panel" aria-labelledby="subject-results">
+  <div class="analysis-panel-heading">
+    <div>
+      <h2 id="subject-results">Subject results</h2>
+      <p>The {{ assessments.review_mark }}/100 threshold is used to identify work for review.</p>
+    </div>
+    <a class="admin-link" href="{{ assessments.records_url }}">Manage results</a>
+  </div>
+  {% if subjects %}
+  <div class="analysis-table-wrap" tabindex="0" role="region" aria-label="Subject results table">
+    <table class="analysis-table analysis-subject-table">
+      <thead>
+        <tr>
+          <th scope="col">Subject</th><th scope="col">Class</th><th scope="col">Records</th>
+          <th scope="col">CA / 30</th><th scope="col">Exam / 70</th><th scope="col">Total / 100</th>
+          <th scope="col">At threshold</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in subjects %}
+        <tr>
+          <th scope="row">{{ row.subject }}</th><td>{{ row.class_level }}</td><td>{{ row.records }}</td>
+          <td>{{ row.ca_average|floatformat:'-1'|default:'—' }}<small>{{ row.ca_count }} available</small></td>
+          <td>{{ row.exam_average|floatformat:'-1'|default:'—' }}<small>{{ row.exam_count }} available</small></td>
+          <td>{{ row.average|floatformat:'-1'|default:'—' }}</td>
+          <td>{% if row.complete %}{{ row.at_benchmark }} of {{ row.complete }}{% else %}&mdash;{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if subjects.has_other_pages %}
+  <nav class="admin-pagination" aria-label="Subject result pages">
+    {% if subjects.has_previous %}<a class="admin-link" href="?{{ page_query }}&amp;page={{ subjects.previous_page_number }}">Previous</a>{% endif %}
+    <span>Page {{ subjects.number }} of {{ subjects.paginator.num_pages }}</span>
+    {% if subjects.has_next %}<a class="admin-link" href="?{{ page_query }}&amp;page={{ subjects.next_page_number }}">Next</a>{% endif %}
+  </nav>
+  {% endif %}
+  {% else %}
+  <p class="analysis-empty">No subject results match these filters.</p>
+  {% endif %}
+</section>
+
+<section class="analysis-panel" aria-labelledby="exam-outlook">
+  <div class="analysis-panel-heading">
+    <div>
+      <h2 id="exam-outlook">Exam outlook</h2>
+      <p>Group estimates use earlier CA and exam marks from the same class and subject. Use them to plan revision.</p>
+    </div>
+  </div>
+  {% if assessments.forecasts %}
+  <div class="analysis-table-wrap" tabindex="0" role="region" aria-label="Exam outlook table">
+    <table class="analysis-table analysis-outlook-table">
+      <thead>
+        <tr><th scope="col">Subject</th><th scope="col">Class</th><th scope="col">Term</th><th scope="col">Pending exams</th><th scope="col">Earlier students</th><th scope="col">Estimated exam / 70</th></tr>
+      </thead>
+      <tbody>
+        {% for row in assessments.forecasts %}
+        <tr>
+          <th scope="row">{{ row.subject }}</th><td>{{ row.class_level }}</td><td>{{ row.term }} term<small>{{ row.session }}</small></td>
+          <td>{{ row.waiting }}</td><td>{{ row.sample }}</td><td>{{ row.exam_estimate|floatformat:'-1' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="analysis-empty">An estimate needs {{ assessments.forecast_group_minimum }} or more students with CA marks and pending exams, plus {{ assessments.training_minimum }} earlier students with both marks and at least 3 different CA scores.</p>
+  {% endif %}
+</section>
+
+<div class="analysis-layout analysis-equal">
+  <section class="analysis-panel" aria-labelledby="term-history">
+    <div class="analysis-panel-heading"><h2 id="term-history">Term history</h2></div>
+    {% if assessments.periods %}
+    <div class="analysis-table-wrap" tabindex="0" role="region" aria-label="Term history table">
+      <table class="analysis-table">
+        <thead><tr><th scope="col">Session and term</th><th scope="col">Records</th><th scope="col">Complete</th><th scope="col">Avg / 100</th></tr></thead>
+        <tbody>
+          {% for row in assessments.periods %}
+          <tr><th scope="row">{{ row.session }}<small>{{ row.term }} term</small></th><td>{{ row.records }}</td><td>{{ row.complete }}</td><td>{{ row.average|floatformat:'-1'|default:'—' }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="analysis-empty">Term history appears as results are recorded.</p>
+    {% endif %}
+  </section>
+  <section class="analysis-panel" aria-labelledby="ca-activities">
+    <div class="analysis-panel-heading">
+      <h2 id="ca-activities">CA activities</h2>
+      <a class="admin-link" href="{% url 'admin:portal_continuousassessment_changelist' %}">Manage activities</a>
+    </div>
+    {% if assessments.activities %}
+    <div class="analysis-table-wrap" tabindex="0" role="region" aria-label="CA activity table">
+      <table class="analysis-table">
+        <thead><tr><th scope="col">Activity type</th><th scope="col">Graded</th><th scope="col">Average</th></tr></thead>
+        <tbody>
+          {% for row in assessments.activities %}
+          <tr>
+            <th scope="row">{{ row.kind }}</th><td>{{ row.graded }} of {{ row.count }}</td>
+            <td>{% if row.average is None %}&mdash;{% else %}{{ row.average|floatformat:'-1' }}%{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="analysis-empty">Add quizzes, assignments, projects or other CA activities from a result record to see this breakdown.</p>
+    {% endif %}
+  </section>
+</div>
+{% endif %}

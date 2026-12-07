@@ -1,0 +1,89 @@
+{% include 'portal/analysis_filters.html' with filter_label='Cash activity dates' %}
+<p class="analysis-filter-note">Dates limit cash activity by receipt or entry date. Fee balances include every recorded invoice and its payments.</p>
+
+{% if finances %}
+{% with fees=finances.fees.summary cash=finances.cash %}
+<section class="analysis-section" aria-labelledby="fee-balances">
+  <div class="analysis-section-heading">
+    <h2 id="fee-balances">Fee balances</h2>
+    <a class="admin-link" href="{% url 'admin:portal_schoolfeeinvoice_changelist' %}">Manage invoices</a>
+  </div>
+  <dl class="analysis-kpis">
+    <div class="analysis-kpi">
+      <dt>Fees billed</dt><dd>₦{{ fees.billed|floatformat:'2g' }}<small>{{ fees.count }} invoice{{ fees.count|pluralize }}</small></dd>
+    </div>
+    <div class="analysis-kpi">
+      <dt>Payments applied</dt><dd>₦{{ fees.applied|floatformat:'2g' }}<small>Amount applied to invoices</small></dd>
+    </div>
+    <div class="analysis-kpi">
+      <dt>Outstanding fees</dt><dd>₦{{ fees.outstanding|floatformat:'2g' }}<small>Includes bills with no due date</small></dd>
+    </div>
+    <div class="analysis-kpi">
+      <dt>Overdue fees</dt><dd>₦{{ fees.overdue|floatformat:'2g' }}<small>{{ finances.fees.overdue_count }} invoice{{ finances.fees.overdue_count|pluralize }}</small></dd>
+    </div>
+  </dl>
+  {% if fees.credit or finances.fees.legacy_paid or finances.demo_count or finances.fees.legacy_demo_count %}
+  <ul class="analysis-notes">
+    {% if fees.credit %}<li>Fee accounts have ₦{{ fees.credit|floatformat:'2g' }} in credits.</li>{% endif %}
+    {% if finances.fees.legacy_paid %}<li>Payments applied include ₦{{ finances.fees.legacy_paid|floatformat:'2g' }} marked paid before dated receipts were available.</li>{% endif %}
+    {% if finances.demo_count %}<li>{{ finances.demo_count }} demo invoice{{ finances.demo_count|pluralize }} excluded from finance totals.</li>{% endif %}
+    {% if finances.fees.legacy_demo_count %}<li>Older demo references appear on {{ finances.fees.legacy_demo_count }} live invoice{{ finances.fees.legacy_demo_count|pluralize }}. Their balances use recorded fee receipts.</li>{% endif %}
+  </ul>
+  {% endif %}
+</section>
+
+<div class="analysis-layout analysis-equal">
+  {% include 'portal/analysis_fee_table.html' with section_id='fees-by-class' heading='Fees by current class' row_label='Class' rows=finances.fees.classes %}
+  {% include 'portal/analysis_fee_table.html' with section_id='fees-by-category' heading='Fees by category' row_label='Category' rows=finances.fees.categories %}
+</div>
+
+<section class="analysis-section" aria-labelledby="cash-activity">
+  <div class="analysis-section-heading">
+    <h2 id="cash-activity">Cash activity</h2>
+    <div class="analysis-heading-links">
+      <a class="admin-link" href="{% url 'admin:portal_feepayment_changelist' %}">Fee payments</a>
+      <a class="admin-link" href="{% url 'admin:portal_financeentry_changelist' %}">Income and expenses</a>
+    </div>
+  </div>
+  <dl class="analysis-kpis">
+    <div class="analysis-kpi"><dt>Fee receipts</dt><dd>₦{{ cash.fees|floatformat:'2g' }}</dd></div>
+    <div class="analysis-kpi"><dt>Other income</dt><dd>₦{{ cash.income|floatformat:'2g' }}</dd></div>
+    <div class="analysis-kpi"><dt>Expenses</dt><dd>₦{{ cash.expenses|floatformat:'2g' }}</dd></div>
+    <div class="analysis-kpi"><dt>Net cash recorded</dt><dd>₦{{ cash.net|floatformat:'2g' }}</dd></div>
+  </dl>
+</section>
+{% endwith %}
+
+<div class="analysis-layout analysis-thirds">
+  {% include 'portal/analysis_cash_categories.html' with section_id='other-income-categories' heading='Other income by category' amounts=finances.cash.income_categories empty='No other income in this period.' %}
+  {% include 'portal/analysis_cash_categories.html' with section_id='expense-categories' heading='Expenses by category' amounts=finances.cash.expense_categories empty='No expenses in this period.' %}
+  {% include 'portal/analysis_cash_categories.html' with section_id='receipt-methods' heading='Fee receipts by method' amounts=finances.cash.receipt_methods empty='No fee receipts in this period.' %}
+</div>
+
+<div class="analysis-layout analysis-overview">
+  <section class="analysis-panel" aria-labelledby="monthly-activity">
+    <div class="analysis-panel-heading"><h2 id="monthly-activity">Monthly cash activity</h2></div>
+    {% if finances.cash.months %}
+    <div class="analysis-table-wrap" tabindex="0" role="region" aria-label="Monthly cash activity table">
+      <table class="analysis-table analysis-month-table">
+        <thead><tr><th scope="col">Month</th><th scope="col">Fee receipts</th><th scope="col">Other income</th><th scope="col">Expenses</th><th scope="col">Net</th></tr></thead>
+        <tbody>
+          {% for row in finances.cash.months %}
+          <tr>
+            <th scope="row">{{ row.month|date:'M Y' }}</th><td>₦{{ row.fees|floatformat:'2g' }}</td>
+            <td>₦{{ row.income|floatformat:'2g' }}</td><td>₦{{ row.expenses|floatformat:'2g' }}</td><td>₦{{ row.net|floatformat:'2g' }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="analysis-empty">No cash activity in this period.</p>
+    {% endif %}
+  </section>
+  <section class="analysis-panel analysis-action-panel" aria-labelledby="finance-follow-up">
+    <div class="analysis-panel-heading"><h2 id="finance-follow-up">Finance follow-up</h2></div>
+    {% include 'portal/analysis_actions.html' with actions=finances.actions %}
+  </section>
+</div>
+{% endif %}

@@ -120,11 +120,12 @@
 <strong>{{ result.subject }}
 </strong>
 </td>
-<td>{{ result.continuous_assessment }}/30</td>
-<td>{{ result.exam_score }}/70</td>
-<td>{{ result.total_score }}
-</td>
-<td>{{ result.term }} term</td>
+{% with ca=result.ca_score exam=result.exam_score total=result.total_score %}
+<td>{% if ca is None %}Pending{% else %}{{ ca|floatformat:'-2' }}/30{% endif %}</td>
+<td>{% if exam is None %}Pending{% else %}{{ exam }}/70{% endif %}</td>
+<td>{% if total is None %}Pending{% else %}{{ total|floatformat:'-2' }}{% endif %}</td>
+{% endwith %}
+<td>{{ result.term }} term · {{ result.session }}</td>
 </tr>{% empty %}
 <tr>
 <td colspan="5">No result has been released for this term.</td>
@@ -161,11 +162,19 @@
 <td>NGN {{ invoice.amount }}
 </td>
 <td>
-<span class="badge {% if not invoice.is_paid %}due{% endif %}">{% if invoice.is_paid %}Paid{% else %}
+{% with balance=invoice.balance_due %}
+{% if invoice.is_demo and invoice.has_demo_reference %}
+<span class="badge">Demo paid</span>
+{% elif invoice.is_demo and balance %}
 <form method="post" action="{% url 'demo_payment' invoice.id %}" style="display:inline">{% csrf_token %}
-<button type="submit" style="border:0;background:transparent;color:inherit;font:inherit;cursor:pointer">Pay now</button>
-</form>{% endif %}
-</span>
+<button type="submit" class="badge due" style="border:0;font:inherit;cursor:pointer">Simulate payment</button>
+</form>
+{% elif balance %}
+<span class="badge due">NGN {{ balance|floatformat:'2g' }} due</span>
+{% else %}
+<span class="badge">Paid</span>
+{% endif %}
+{% endwith %}
 </td>
 </tr>{% empty %}
 <tr>

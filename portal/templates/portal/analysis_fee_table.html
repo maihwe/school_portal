@@ -1,0 +1,21 @@
+<section class="analysis-panel" aria-labelledby="{{ section_id }}">
+  <div class="analysis-panel-heading"><h2 id="{{ section_id }}">{{ heading }}</h2></div>
+  {% if rows %}
+  <div class="analysis-table-wrap" tabindex="0" role="region" aria-label="{{ heading }} table">
+    <table class="analysis-table analysis-money-table">
+      <thead><tr><th scope="col">{{ row_label }}</th><th scope="col">Billed</th><th scope="col">Applied</th><th scope="col">Outstanding</th><th scope="col">Overdue</th></tr></thead>
+      <tbody>
+        {% for row in rows %}
+        <tr>
+          <th scope="row">{{ row.label }}<small>{{ row.count }} invoice{{ row.count|pluralize }}</small></th>
+          <td>₦{{ row.billed|floatformat:'2g' }}</td><td>₦{{ row.applied|floatformat:'2g' }}</td>
+          <td>₦{{ row.outstanding|floatformat:'2g' }}</td><td>₦{{ row.overdue|floatformat:'2g' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="analysis-empty">No fee invoices recorded.</p>
+  {% endif %}
+</section>

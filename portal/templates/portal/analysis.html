@@ -1,0 +1,76 @@
+{% extends 'portal/admin_base.html' %}
+{% load static %}
+
+{% block title %}AI Analysis | EPM{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{% static 'portal/analysis.css' %}">{% endblock %}
+{% block workspace_class %} analysis-workspace{% endblock %}
+
+{% block content %}
+{% url 'admin_analysis' as analysis_url %}
+<header class="analysis-header">
+  <div>
+    <h1>AI analysis</h1>
+    <p>Review assessments, school finances and the work that needs attention.</p>
+  </div>
+  <time datetime="{{ today|date:'Y-m-d' }}">{{ today|date:'j F Y' }}</time>
+</header>
+
+<nav class="analysis-tabs" aria-label="Analysis reports">
+  <a href="{{ analysis_url }}"{% if tab == 'overview' %} aria-current="page"{% endif %}>Overview</a>
+  <a href="{{ analysis_url }}?tab=assessments"{% if tab == 'assessments' %} aria-current="page"{% endif %}>Assessments</a>
+  <a href="{{ analysis_url }}?tab=finances"{% if tab == 'finances' %} aria-current="page"{% endif %}>Finances</a>
+</nav>
+
+{% if tab == 'assessments' %}
+  {% include 'portal/analysis_assessments.html' %}
+{% elif tab == 'finances' %}
+  {% include 'portal/analysis_finances.html' %}
+{% else %}
+  {% with marks=assessments.summary fees=finances.fees.summary cash=finances.cash %}
+  <dl class="analysis-kpis">
+    <div class="analysis-kpi">
+      <dt>Assessment records</dt>
+      <dd>{{ marks.records }}<small>{{ marks.complete }} with both marks</small></dd>
+    </div>
+    <div class="analysis-kpi">
+      <dt>Average total mark</dt>
+      <dd>{% if marks.average is None %}&mdash;{% else %}{{ marks.average|floatformat:'-1' }}<span> / 100</span>{% endif %}<small>Completed results</small></dd>
+    </div>
+    <div class="analysis-kpi">
+      <dt>Outstanding fees</dt>
+      <dd>₦{{ fees.outstanding|floatformat:'2g' }}<small>₦{{ fees.overdue|floatformat:'2g' }} overdue</small></dd>
+    </div>
+    <div class="analysis-kpi">
+      <dt>Net cash recorded</dt>
+      <dd>₦{{ cash.net|floatformat:'2g' }}<small>All recorded dates</small></dd>
+    </div>
+  </dl>
+  {% endwith %}
+
+  <div class="analysis-layout analysis-overview">
+    <div>
+      {% include 'portal/analysis_class_chart.html' %}
+      <section class="analysis-panel" aria-labelledby="finance-snapshot">
+        <div class="analysis-panel-heading">
+          <h2 id="finance-snapshot">Cash activity</h2>
+          <a class="admin-link" href="{{ analysis_url }}?tab=finances">Finance report</a>
+        </div>
+        <dl class="analysis-lines">
+          <div><dt>Fee receipts</dt><dd>₦{{ finances.cash.fees|floatformat:'2g' }}</dd></div>
+          <div><dt>Other income</dt><dd>₦{{ finances.cash.income|floatformat:'2g' }}</dd></div>
+          <div><dt>Expenses</dt><dd>₦{{ finances.cash.expenses|floatformat:'2g' }}</dd></div>
+        </dl>
+      </section>
+    </div>
+    <section class="analysis-panel analysis-action-panel" aria-labelledby="actions-heading">
+      <div class="analysis-panel-heading">
+        <h2 id="actions-heading">Recommended actions</h2>
+      </div>
+      <h3>Teaching and learning</h3>
+      {% include 'portal/analysis_actions.html' with actions=assessments.actions %}
+      <h3>School finances</h3>
+      {% include 'portal/analysis_actions.html' with actions=finances.actions %}
+    </section>
+  </div>
+{% endif %}
+{% endblock %}

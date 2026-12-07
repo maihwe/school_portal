@@ -1,0 +1,13 @@
+{% if actions %}
+<ul class="analysis-actions">
+  {% for action in actions %}
+  <li>
+    <strong>{{ action.title }}</strong>
+    <p>{{ action.detail }}</p>
+    <a class="admin-link" href="{{ action.link }}">{{ action.label }}</a>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="analysis-empty">No follow-up items for this view.</p>
+{% endif %}

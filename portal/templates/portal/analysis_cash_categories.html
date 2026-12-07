@@ -1,0 +1,12 @@
+<section class="analysis-panel" aria-labelledby="{{ section_id }}">
+  <div class="analysis-panel-heading"><h2 id="{{ section_id }}">{{ heading }}</h2></div>
+  {% if amounts %}
+  <dl class="analysis-lines">
+    {% for name, amount in amounts %}
+    <div><dt>{{ name }}</dt><dd>₦{{ amount|floatformat:'2g' }}</dd></div>
+    {% endfor %}
+  </dl>
+  {% else %}
+  <p class="analysis-empty">{{ empty }}</p>
+  {% endif %}
+</section>

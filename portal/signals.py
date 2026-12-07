@@ -6,17 +6,16 @@ from .models import StudentProfile
 
 
 def create_student_profile(user):
-    """Give every non-staff user a portal profile when their account is created."""
-    if user.is_staff or StudentProfile.objects.filter(user=user).exists():
+    """Return the student's profile, creating it when their account needs one."""
+    if user.is_staff or user.is_superuser:
         return
-    StudentProfile.objects.create(
-        user=user,
-        student_id=f"EPM-{user.pk:06d}",
-        current_class='JSS 1',
+    profile, _ = StudentProfile.objects.using(user._state.db).get_or_create(
+        user=user, defaults={'current_class': getattr(user, '_admission_class', '')},
     )
+    return profile
 
 
 @receiver(post_save, sender=User)
 def create_student_profile_for_new_user(sender, instance, created, **kwargs):
-    if created:
+    if created and not kwargs.get('raw'):
         create_student_profile(instance)

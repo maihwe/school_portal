@@ -2,7 +2,7 @@
 
 A Django student portal for **Edor Peter's Memorial Secondary School**, Ogore-Ito, Obi LGA, Benue State.
 
-Students sign in to view exam results — unlocked with a 12-digit scratch-card PIN — and to view and settle school fee invoices. Staff and administrators have their own areas, and `/admin/` provides full record management.
+Students sign in to view exam results with a 12-digit scratch-card PIN and check their school fee balances. Administrators can review school-wide assessments and finances in AI Analysis and enter records in `/admin/`.
 
 Everything runs locally. No internet connection or external service is required once the dependencies are installed.
 
@@ -103,7 +103,7 @@ python3 -m venv venv
 ./venv/bin/python manage.py migrate
 ```
 
-This applies the four migrations in `portal/migrations/` and creates the local database and tables for student profiles, exam results and fee invoices. If you have already migrated this checkout, *No migrations to apply* is success.
+This applies the migrations in `portal/migrations/` and creates or updates the local database. If you have already migrated this checkout, *No migrations to apply* is success.
 
 ### 5. Create the demo accounts
 
@@ -118,7 +118,7 @@ Student: demo.student / EPMdemo2026! | Result PIN: 123456789012
 Administrator: demo.admin / AdminDemo2026!
 ```
 
-It also creates four SS 2 subjects for the demo student and one unpaid fee invoice of **NGN 185,000.00**, so there is real data on screen.
+It also creates four SS 2 results and one sample fee invoice of **NGN 185,000.00** for the demo student.
 
 > [!NOTE]
 > **Safe to re-run.** The command uses `get_or_create`, so running it again will not duplicate records or wipe anything.
@@ -188,10 +188,7 @@ In the **Academic results** panel, type the result-checker PIN `123456789012` an
 
 ### 4. Fees & payments
 
-The **Outstanding balance** card shows **NGN 185000.00**, matching the single unpaid invoice below it. Each unpaid invoice carries a **Pay now** button.
-
-> [!WARNING]
-> **This button does not take money.** "Pay now" marks the invoice as paid immediately and writes a fabricated reference such as `EPM-DEMO-20260914…`. There is no payment gateway behind it. It is a deliberate placeholder — the view and URL are both named `demo_payment` — but be aware that anyone with a student login can clear a fee balance with one click. Press it to see the balance fall to NGN 0.
+The demo student starts with a sample invoice for **NGN 185,000.00**. Use **Simulate payment** to see how a settlement appears on that account. The simulation is available for demo invoices only. For live invoices, enter a fee payment in Django admin after receiving the money. The portal applies each recorded payment to the balance.
 
 ### 5. Enter and update student details
 
@@ -199,17 +196,25 @@ Sign out, then sign in as `demo.admin`. The administrator lands on `/portal-admi
 
 1. Click **Add student**.
 2. Fill in **Personal details**: first name and surname are required. Middle name, date of birth, email and passport photograph are optional.
-3. Fill in **School details**: enter a unique admission number and choose the class.
+3. Choose the class under **School details**.
 4. Set the **Login password**. The optional **Result-checker PIN** must contain exactly 12 digits.
-5. Click **Save student**. This creates the account and student profile together. Give the student their admission number and password so they can log in.
+5. Click **Save student**. The portal creates the account and assigns a unique admission number such as `SS3/0043/2026`. The number includes the class at admission, a serial number and the calendar year. Give the student the displayed number and their password to sign in. Use that admission number after the student changes class.
 
 To make corrections, search by name or admission number and click **Edit details**. Leave **New login password** blank to keep the current password, or enter a new one to reset it. Click **Save changes** when finished. The links below the form open exam-result and fee-invoice entry with the student selected.
 
 Passport photographs are saved under `media/` and can be opened by the student who owns the photograph or a school administrator. Staff accounts continue to use `/staff/`, whose schedule and figures remain placeholders.
 
-### 6. The Django admin
+### 6. Review AI Analysis
 
-Visit **http://127.0.0.1:8000/admin/** as `demo.admin`. From here you can add and edit students, record exam results, post fee invoices and upload passport photographs.
+Open **AI Analysis** in the administrator navigation or visit `/portal-admin/analysis/`. The overview highlights pending marks, subjects to review and finance follow-up based on the records entered.
+
+- **Assessments** shows CA, exam and total marks by class, subject and term. Filter by session, term or class. On an exam result, enter a CA score out of 30 or add individual CA activities. When all activities have marks, the portal divides the points earned by the points available and scales the total to 30. Leave an ungraded mark blank.
+- **Exam outlook** estimates group exam averages on the school’s machine using the closest earlier CA marks from the same class and subject and their corresponding exam marks. It requires enough earlier results and is intended for planning revision. The report uses 50/100 as a threshold for reviewing completed work.
+- **Finances** shows fees billed, applied, outstanding and overdue by category and the student's current class. Enter dated fee payments, including instalments, and log other income and expenses in **Finance entries**. The cash date filter applies to receipts and finance entries. Older invoices marked paid without dated receipts still count toward fee balances. Demo invoices are excluded from finance totals.
+
+### 7. The Django admin
+
+Visit **http://127.0.0.1:8000/admin/** as `demo.admin`. From here you can edit students, record exam results and CA activities, post fee invoices and receipts, enter other income and expenses, and upload passport photographs.
 
 ---
 
@@ -266,11 +271,11 @@ These are real limitations of the project as it stands, listed so they are not m
 
 | Area | Issue |
 |---|---|
-| **Fee payment** | The "Pay now" button clears an invoice without taking payment. The view and URL are both named `demo_payment`; a real gateway (Paystack, Flutterwave, Remita) still needs to be wired in. |
-| **Staff profiles** | `seed_demo.py` creates `demo.admin` and *then* promotes it to staff, so the `post_save` guard in `signals.py` has already given it a student profile. Administrators can end up with phantom student records and bogus admission numbers. |
+| **Fee payment** | Bursary staff record payments manually. Online payment processing requires a payment gateway. |
+| **Staff profiles** | Older installations may have a student profile attached to `demo.admin` from earlier versions of the seed command. The student list excludes administrator and staff accounts. |
 | **Logout** | `/logout/` is a plain GET link with no `@login_required`, so it can be triggered by a cross-site request. |
 | **Session scoping** | The dashboard's results query filters by student only, not by term or session, so a student with several terms of results sees them all in one table. |
-| **Tests** | Login and student management have automated coverage in `portal/tests.py`; dashboard results and fee payments still need coverage. |
+| **Tests** | The test suite covers login, student management, dashboard access, assessments, forecasts and fee calculations. |
 | **Deployment** | `DEBUG = True` and `SECRET_KEY` is committed in `settings.py`. Both must change before this is exposed to the internet. |
 
 ---

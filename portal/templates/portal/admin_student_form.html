@@ -13,8 +13,8 @@
 </div>
 {% if student %}
 <div class="admin-guide admin-login-info">
-  <strong>Student login: {{ student.student_id }}</strong>
-  <p>The student can log in with their admission number and password.</p>
+  <strong>Admission number {{ student.student_id }}</strong>
+  <p>The student can sign in with this number and their password.</p>
 </div>
 {% endif %}
 <form class="admin-details-form" method="post" enctype="multipart/form-data">
@@ -22,8 +22,7 @@
   {% if form.errors %}
   <div class="error admin-form-errors" role="alert">
     <strong>The student details have not been saved.</strong>
-    <p>Correct the highlighted fields below and save again.</p>
-    {{ form.non_field_errors }}
+    {% if form.non_field_errors %}{{ form.non_field_errors }}{% else %}<p>Correct the highlighted fields below and save again.</p>{% endif %}
   </div>
   {% endif %}
   <fieldset class="panel admin-form-section">
@@ -40,9 +39,8 @@
   </fieldset>
   <fieldset class="panel admin-form-section">
     <legend><span>2</span> School details</legend>
-    <p>The admission number is also used to log in to the student portal.</p>
+    {% if not student %}<p>The portal assigns an admission number like <strong>SS3/0043/2026</strong> when you save.</p>{% endif %}
     <div class="admin-fields">
-      {% include 'portal/admin_field.html' with field=form.student_id %}
       {% include 'portal/admin_field.html' with field=form.current_class %}
     </div>
   </fieldset>

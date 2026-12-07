@@ -1,13 +1,19 @@
+from decimal import Decimal
+
 from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db import IntegrityError
-from django.db.models import Q
+from django.db.models import Q, Sum
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
-from .forms import PortalAuthenticationForm, StudentDetailsForm
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_safe
+
+from .analytics import assessment_report, finance_report
+from .forms import AssessmentFilters, CashActivityFilters, PortalAuthenticationForm, StudentDetailsForm
 from .models import StudentProfile, ExamResult, SchoolFeeInvoice
 from .signals import create_student_profile
 
@@ -45,13 +51,11 @@ def student_dashboard(request):
     try:
         student_profile = StudentProfile.objects.get(user=request.user)
     except StudentProfile.DoesNotExist:
-        create_student_profile(request.user)
-        student_profile = StudentProfile.objects.get(user=request.user)
+        student_profile = create_student_profile(request.user)
     
     # Always pull fee invoices
-    invoices = SchoolFeeInvoice.objects.filter(student=student_profile)
-    unpaid_fees = invoices.filter(is_paid=False)
-    total_unpaid = sum(invoice.amount for invoice in unpaid_fees)
+    invoices = list(SchoolFeeInvoice.objects.filter(student=student_profile).annotate(receipt_total=Sum('payments__amount')))
+    total_unpaid = sum((invoice.balance_due for invoice in invoices), Decimal('0.00'))
     
     results = None
     pin_error = None
@@ -63,7 +67,7 @@ def student_dashboard(request):
         
         # Check if the entered PIN matches the student's assigned PIN
         if student_profile.result_pin and entered_pin == student_profile.result_pin:
-            results = ExamResult.objects.filter(student=student_profile)
+            results = ExamResult.objects.filter(student=student_profile).prefetch_related('ca_activities')
             pin_verified = True
         else:
             pin_error = "❌ Invalid Result Checker PIN. Please check your scratch card and try again."
@@ -101,6 +105,34 @@ def admin_portal(request):
 
 
 @user_passes_test(lambda user: user.is_active and user.is_superuser, login_url='login')
+@never_cache
+@require_safe
+def admin_analysis(request):
+    tab = request.GET.get('tab', 'overview')
+    today = timezone.localdate()
+    context = {'tab': tab, 'today': today}
+    if tab == 'assessments':
+        form = AssessmentFilters(request.GET)
+        context['filters'] = form
+        if form.is_valid():
+            report = assessment_report(form.cleaned_data, include_forecasts=True)
+            page_query = request.GET.copy()
+            page_query.pop('page', None)
+            context.update(
+                assessments=report, subjects=Paginator(report['subjects'], 20).get_page(request.GET.get('page')),
+                page_query=page_query.urlencode(),
+            )
+    elif tab == 'finances':
+        form = CashActivityFilters(request.GET)
+        context['filters'] = form
+        if form.is_valid():
+            context['finances'] = finance_report(today, **form.cleaned_data)
+    else:
+        context.update(tab='overview', assessments=assessment_report({}), finances=finance_report(today))
+    return render(request, 'portal/analysis.html', context)
+
+
+@user_passes_test(lambda user: user.is_active and user.is_superuser, login_url='login')
 def admin_student_details(request, student_id=None):
     student = None
     if student_id is not None:
@@ -114,7 +146,7 @@ def admin_student_details(request, student_id=None):
         try:
             saved_student = form.save()
         except IntegrityError:
-            form.add_error('student_id', 'These login details are already in use. Check the admission number and try again.')
+            form.add_error(None, 'A record conflict occurred. Try saving the student again.')
         else:
             action = 'updated' if student else 'added'
             messages.success(request, f'{saved_student.user.get_full_name()} ({saved_student.student_id}) has been {action}.')
@@ -140,9 +172,8 @@ def student_photo(request, photo_path):
 def demo_payment(request, invoice_id):
     if request.method != 'POST':
         return redirect('student_dashboard')
-    invoice = get_object_or_404(SchoolFeeInvoice, id=invoice_id, student__user=request.user, is_paid=False)
-    invoice.is_paid = True
-    invoice.payment_reference = f"EPM-DEMO-{timezone.now():%Y%m%d%H%M%S}-{invoice.id}"
-    invoice.save(update_fields=['is_paid', 'payment_reference'])
-    messages.success(request, f"Demo payment successful. Reference: {invoice.payment_reference}")
+    invoice = get_object_or_404(SchoolFeeInvoice, id=invoice_id, student__user=request.user, is_demo=True)
+    reference = f'EPM-DEMO-{timezone.now():%Y%m%d%H%M%S}-{invoice.pk}'
+    if SchoolFeeInvoice.objects.filter(pk=invoice.pk, is_paid=False).update(is_paid=True, payment_reference=reference):
+        messages.success(request, f'Demo payment recorded. Reference: {reference}')
     return redirect('student_dashboard')

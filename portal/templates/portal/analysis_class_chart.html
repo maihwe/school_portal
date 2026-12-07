@@ -1,0 +1,34 @@
+<section class="analysis-panel" aria-labelledby="class-performance">
+  <div class="analysis-panel-heading">
+    <div>
+      <h2 id="class-performance">Class performance</h2>
+      <p>Average marks by class</p>
+    </div>
+    {% if tab == 'overview' %}<a class="admin-link" href="{{ analysis_url }}?tab=assessments">Assessment report</a>{% endif %}
+  </div>
+  <div class="analysis-table-wrap" tabindex="0" role="region" aria-label="Class performance table">
+    <table class="analysis-table analysis-class-table">
+      <thead>
+        <tr><th scope="col">Class</th><th scope="col">CA / 30</th><th scope="col">Exam / 70</th><th scope="col">Total / 100</th></tr>
+      </thead>
+      <tbody>
+        {% for row in assessments.classes %}
+        <tr>
+          <th scope="row">{{ row.label }}<small>{{ row.records }} record{{ row.records|pluralize }}</small></th>
+          <td>
+            {% if row.ca_average is None %}&mdash;{% else %}
+              <div class="analysis-score"><meter aria-hidden="true" max="30" value="{{ row.ca_average|floatformat:'2u' }}"></meter><span>{{ row.ca_average|floatformat:'-1' }}</span></div>
+            {% endif %}
+          </td>
+          <td>
+            {% if row.exam_average is None %}&mdash;{% else %}
+              <div class="analysis-score"><meter class="analysis-exam-meter" aria-hidden="true" max="70" value="{{ row.exam_average|floatformat:'2u' }}"></meter><span>{{ row.exam_average|floatformat:'-1' }}</span></div>
+            {% endif %}
+          </td>
+          <td>{% if row.average is None %}&mdash;{% else %}{{ row.average|floatformat:'-1' }}{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
